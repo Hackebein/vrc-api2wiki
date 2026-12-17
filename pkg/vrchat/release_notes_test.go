@@ -56,6 +56,7 @@ const testReleaseIndex = `# VRChat
   - [VRChat 2026.4.1p2](https://docs.vrchat.com/docs/vrchat-202641p2.md): Patch!
   - [VRChat 2026.4.1p3 (Steam Only)](https://docs.vrchat.com/docs/steam-only.md): Steam update
   - [VRChat 2026.4.1p3](https://docs.vrchat.com/docs/vrchat-202641p3.md): November 16 - Build 1939 - Live
+  - [VRChat 2026.4.1p3m2 (iOS Only)](https://docs.vrchat.com/docs/vrchat-202641p3m2.md): November 17 - Build 1940 - Live
   - [VRChat 2026.4.1 (OPEN BETA)](https://docs.vrchat.com/docs/vrchat-202641-open-beta.md): October 9 - Build 1931 - Open Beta
   - [VRChat 2026.4.1p4 (OPEN BETA)](https://docs.vrchat.com/docs/vrchat-202641p4-open-beta.md): Open Beta
 `
@@ -79,6 +80,8 @@ func testReleaseNotesClient(t *testing.T) *http.Client {
 			body = "# VRChat 2026.4.1p2\n\nPatch! The client is `2026.4.1p2` build `1938`.\n"
 		case "https://docs.vrchat.com/docs/vrchat-202641p3.md":
 			body = "# VRChat 2026.4.1p3\n\nNovember 16 - Build 1939 - Live\n"
+		case "https://docs.vrchat.com/docs/vrchat-202641p3m2.md":
+			body = "# VRChat 2026.4.1p3m2 (iOS Only)\n\nNovember 17 - Build 1940 - Live\n"
 		default:
 			t.Fatalf("unexpected release notes request %s", req.URL)
 		}
@@ -107,5 +110,16 @@ func TestFetchIOSReleaseNotesMatchesExactLiveBuild(t *testing.T) {
 	}
 	if _, err := FetchIOSReleaseNotes(client, "2026.4.1p4"); !errors.Is(err, ErrReleaseNotesNotFound) {
 		t.Fatalf("expected a beta-only version to have no live notes, got %v", err)
+	}
+}
+
+func TestFetchIOSReleaseNotesMatchesExactMobileRevision(t *testing.T) {
+	t.Parallel()
+	notes, err := FetchIOSReleaseNotes(testReleaseNotesClient(t), "2026.4.1p3m2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notes.Version != "2026.4.1p3m2" || notes.BuildNumber != "1940" {
+		t.Fatalf("got %+v, want exact mobile version 2026.4.1p3m2 build 1940", notes)
 	}
 }
