@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 const appStoreID = 6448578770
+
+var appStoreVersionPattern = regexp.MustCompile(`^(` + versionCoreSyntax + `)(` + mobileRevisionSyntax + `)?$`)
 
 type AppStoreRelease struct {
 	Version   string
@@ -20,13 +25,13 @@ type AppStoreRelease struct {
 // the US and German storefronts. Both reads must succeed before using the result.
 func FetchAppStoreRelease(client *http.Client) (AppStoreRelease, error) {
 	var newest AppStoreRelease
-	var newestVersion [4]int
+	var newestVersion [5]int
 	for _, country := range []string{"us", "de"} {
 		release, err := lookupAppStoreRelease(client, country)
 		if err != nil {
 			return AppStoreRelease{}, fmt.Errorf("App Store %s: %w", country, err)
 		}
-		version, ok := parseReleaseVersion(release.Version)
+		version, ok := parseAppStoreVersion(release.Version)
 		if !ok {
 			return AppStoreRelease{}, fmt.Errorf("App Store %s: unexpected VRChat version %q", country, release.Version)
 		}
@@ -35,6 +40,23 @@ func FetchAppStoreRelease(client *http.Client) (AppStoreRelease, error) {
 		}
 	}
 	return newest, nil
+}
+
+// Compare the numeric version and mobile revision across storefronts while
+// keeping the original App Store string for publishing.
+func parseAppStoreVersion(version string) ([5]int, bool) {
+	var parts [5]int
+	match := appStoreVersionPattern.FindStringSubmatch(version)
+	if match == nil {
+		return parts, false
+	}
+	for i, part := range strings.FieldsFunc(match[1], func(r rune) bool { return r == '.' || r == 'p' }) {
+		parts[i], _ = strconv.Atoi(part)
+	}
+	if revision := match[2]; revision != "" {
+		parts[4], _ = strconv.Atoi(revision[1:])
+	}
+	return parts, true
 }
 
 func lookupAppStoreRelease(client *http.Client, country string) (AppStoreRelease, error) {

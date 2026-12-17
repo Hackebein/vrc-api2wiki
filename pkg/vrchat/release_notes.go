@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -14,13 +13,14 @@ import (
 const (
 	LatestLiveReleaseURL = "https://docs.vrchat.com/docs/latest-release"
 	releaseIndexURL      = "https://docs.vrchat.com/llms.txt"
-	versionSyntax        = `[1-9][0-9]{3}\.[0-9]{1,3}\.[0-9]{1,3}(?:p[1-9][0-9]{0,3})?`
+	versionCoreSyntax    = `[1-9][0-9]{3}\.[0-9]{1,3}\.[0-9]{1,3}(?:p[1-9][0-9]{0,3})?`
+	mobileRevisionSyntax = `[m-][1-9][0-9]{0,3}`
+	versionSyntax        = versionCoreSyntax + `(?:` + mobileRevisionSyntax + `)?`
 	releaseURLSyntax     = `https://docs\.vrchat\.com/docs/[a-z0-9-]+`
 )
 
 var (
 	ErrReleaseNotesNotFound = errors.New("no matching client release notes")
-	releaseVersionPattern   = regexp.MustCompile(`^` + versionSyntax + `$`)
 	releaseURLPattern       = regexp.MustCompile(`^` + releaseURLSyntax + `$`)
 	releaseIndexLine        = regexp.MustCompile(`(?m)^[ \t]*- \[VRChat (` + versionSyntax + `)(?: \(([^)\r\n]+)\))?\]\((` + releaseURLSyntax + `)\.md\)`)
 	releaseHeading          = regexp.MustCompile(`(?m)^# VRChat (` + versionSyntax + `)(?: \(([^)\r\n]+)\))?[ \t]*\r?$`)
@@ -34,17 +34,6 @@ type ClientReleaseNotes struct {
 	BuildNumber string
 	ReleaseDate string // ISO 8601 date from the live release heading.
 	URL         string
-}
-
-func parseReleaseVersion(version string) ([4]int, bool) {
-	var parts [4]int
-	if !releaseVersionPattern.MatchString(version) {
-		return parts, false
-	}
-	for i, part := range strings.FieldsFunc(version, func(r rune) bool { return r == '.' || r == 'p' }) {
-		parts[i], _ = strconv.Atoi(part)
-	}
-	return parts, true
 }
 
 // FetchIOSReleaseNotes matches the exact App Store version to VRChat's public
@@ -72,8 +61,8 @@ func FetchLiveMainRelease(client *http.Client) (ClientReleaseNotes, error) {
 	if err != nil {
 		return ClientReleaseNotes{}, err
 	}
-	if base, _, patched := strings.Cut(notes.Version, "p"); patched {
-		notes, err = fetchIndexedReleaseNotes(client, base, false)
+	if suffix := strings.IndexAny(notes.Version, "pm-"); suffix >= 0 {
+		notes, err = fetchIndexedReleaseNotes(client, notes.Version[:suffix], false)
 		if err != nil {
 			return ClientReleaseNotes{}, err
 		}
